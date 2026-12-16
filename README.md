@@ -50,7 +50,7 @@ Control your AI agent from anywhere, through the apps you already use.
 - **Chat & Automate** — Send messages via Telegram, WhatsApp, WeChat (微信), Feishu (飞书), or QQ Bot (QQ机器人) to ask questions, run commands, manage files, or delegate complex multi-step tasks to your agent.
 - **Code with AI CLIs** — Drive coding sessions with Codex, Gemini CLI, Claude Code, and more — just message your agent and it handles the rest on your machine.
 - **Upload & Process Files** — Send images, PDFs, documents, and other files directly in chat; your agent reads, analyzes, and acts on them.
-- **Web Search** — Ask your agent to look up real-time information, news, or specific data from the web.
+- **Web Search** — Ask your agent to look up current information on the web. DDGS works by default without an API key. You can also configure a SearXNG instance or a keyed provider.
 - **Browser Automation** — Control a real browser: navigate pages, click, fill forms, scrape content, and automate multi-step web workflows — with persistent login sessions across restarts.
 - **Custom Skills** — Extend your agent with your own skills; teach it new commands, workflows, and domain knowledge to do exactly what you need.
 - **SkillKG (Skill Knowledge Graph)** — A built-in knowledge graph for skills, enabling the agent to reason about skill dependencies and enforce safety checks automatically before activating a skill.
@@ -161,6 +161,49 @@ mmclaw config -w ~/.mmclaw_work    # configure a specific workspace
 The workspace directory is created automatically on first run. We recommend naming it `~/.mmclaw_<label>` (e.g. `~/.mmclaw_work`, `~/.mmclaw_personal`). Each instance is a fully isolated process — Ctrl-C one without affecting the others.
 
 Common use cases: multiple Telegram bots (e.g. one for personal use, one for coding, one for paper writing), or mixing connectors across apps — each workspace fully isolated with its own config, skills, and memory.
+
+---
+
+## Session compaction
+
+Before each persistent chat model call, MMClaw estimates the size of the full request,
+including tool definitions. It summarizes earlier turns when the conversation crosses
+48,000 estimated tokens by default, half of the 96,000-token request budget. It then
+checks the rebuilt request and sends it as assembled if it fits. If needed, it tries
+up to three summary passes and can shorten large tool results in the outgoing request.
+If the request still exceeds the budget, the chat reports the error.
+
+Each new user, assistant, or tool message is capped at 16,000 estimated text tokens
+before being added to history. Longer text keeps its beginning and end with an
+omission marker. Users receive a notice when their input is shortened. The omitted
+text is not written to the session log. Images and tool-call metadata stay intact.
+
+The session log retains its recorded messages. Completed summaries are saved alongside the log
+and loaded on restart. Send `/context` to see estimated request size, how much history
+has been summarized, and the current compaction threshold.
+
+To try this in Telegram, stop your running MMClaw instance and start the same workspace
+with a lower trigger:
+
+```sh
+MMCLAW_SESSION_COMPACTION_TOKENS=800 python -m mmclaw.main run
+```
+
+Use `-w` if your Telegram configuration lives in a custom workspace. Send a message that
+produces a few paragraphs, then send a follow-up. Compaction becomes eligible once
+there is an earlier turn to summarize. The test setting lowers the compaction trigger.
+The model's context limit and the regular prompt budget use their normal values.
+
+| Environment variable | Workspace `mmclaw.json` key | Default |
+|---|---|---|
+| `MMCLAW_SESSION_CONTEXT_TOKENS` | `session_context_tokens` | `96000` |
+| `MMCLAW_SESSION_COMPACTION_RATIO` | `session_compaction_ratio` | `0.5` |
+| `MMCLAW_SESSION_COMPACTION_TOKENS` | `session_compaction_tokens` | Derived from the ratio |
+
+Environment variables override the corresponding workspace settings. An absolute
+compaction threshold overrides the ratio and is capped at the request budget. Set
+the absolute threshold to `0` to disable compaction. Stateless prompts, Cron, and
+Heartbeat continue to use their own task histories.
 
 ---
 

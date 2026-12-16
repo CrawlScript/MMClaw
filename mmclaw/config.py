@@ -4,7 +4,7 @@ import shutil
 from pathlib import Path
 import platform
 from .tools import ShellTool
-from .memory import MAX_MEMORY_ENTRY_CHARS, MAX_TOTAL_MEMORY_CHARS
+from .memory import MAX_MEMORY_ENTRY_CHARS, MAX_MESSAGE_TEXT_TOKENS, MAX_TOTAL_MEMORY_CHARS
 
 def _find_file_icase(directory: Path, name: str):
     """Return path to `name` inside `directory`, matching case-insensitively.
@@ -465,6 +465,10 @@ class ConfigManager(object):
             "IMPORTANT: For long-running or blocking commands (e.g. starting a server, running ngrok, or any process "
             "that does not exit on its own), you MUST use 'shell_async'. "
             "Using 'shell_execute' for these will cause the agent to hang.\n\n"
+            f"Tool result text is capped at {MAX_MESSAGE_TEXT_TOKENS:,} estimated tokens per message. "
+            "For large files or logs, locate relevant lines with rg, grep, or Select-String, "
+            "then read only the needed ranges. If the task requires the entire file, process it "
+            "locally or read it in bounded chunks.\n\n"
             "IMPORTANT: When creating files and no destination path is specified by the user, always write to the "
             "system temp directory. The agent's working directory is an internal path with no meaning to the user.\n\n"
         )

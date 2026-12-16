@@ -2,7 +2,7 @@ from setuptools import setup, find_packages
 
 setup(
     name="mmclaw",
-    version="0.0.93",
+    version="0.0.94-dev",
 
     author="Jun Hu",
     author_email="hujunxianligong@gmail.com",
@@ -37,6 +37,8 @@ setup(
         "apscheduler==3.11.2",
         "qrcode",
         "cryptography",
+        "ddgs>=9.4; python_version >= '3.9'",
+        "duckduckgo-search>=6.1,<7; python_version < '3.9'",
 
     ],
     extras_require={

@@ -2,55 +2,118 @@
 """Web Search CLI — used by MMClaw agent to perform web searches."""
 import argparse
 import json
+import os
 import sys
+import urllib.error
 import urllib.request
 import urllib.parse
 from pathlib import Path
 
-import os
 _WORKSPACE = Path(os.environ.get("MMCLAW_WORKSPACE", str(Path.home() / ".mmclaw")))
 CONFIG_FILE = _WORKSPACE / "skill-config" / "web-search.json"
 
 
-def load_config():
-    if not CONFIG_FILE.exists():
-        print("NOT_CONFIGURED")
-        sys.exit(1)
+KEYED_PROVIDERS = ("serper", "serpapi", "brave", "tavily")
+ALL_PROVIDERS = (*KEYED_PROVIDERS, "ddgs", "searxng")
+
+
+def read_config():
     try:
-        cfg = json.loads(CONFIG_FILE.read_text())
-    except Exception:
-        print("INVALID_CONFIG")
-        sys.exit(1)
-    provider = cfg.get("provider", "").strip()
+        config = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"provider": "ddgs"}
+    except (OSError, ValueError):
+        sys.exit("INVALID_CONFIG")
+    if not isinstance(config, dict):
+        sys.exit("INVALID_CONFIG")
+    return config
+
+
+def load_config():
+    config = read_config()
+    provider = config.get("provider", "")
+    if not isinstance(provider, str):
+        sys.exit("INVALID_CONFIG")
+    provider = provider.strip()
     if not provider:
-        print("NO_PROVIDER")
-        sys.exit(1)
-    api_key = cfg.get(provider, {}).get("api_key", "").strip()
-    if not api_key:
-        print(f"NO_API_KEY:{provider}")
-        sys.exit(1)
-    return provider, api_key
+        sys.exit("NO_PROVIDER")
+    if provider not in ALL_PROVIDERS:
+        sys.exit(f"UNKNOWN_PROVIDER:{provider}")
+    if provider == "ddgs":
+        return provider, ""
+
+    settings = config.get(provider, {})
+    field = "url" if provider == "searxng" else "api_key"
+    value = settings.get(field, "") if isinstance(settings, dict) else None
+    if not isinstance(value, str):
+        sys.exit("INVALID_CONFIG")
+    return provider, value.strip()
 
 
-ALL_PROVIDERS = ("serper", "serpapi", "brave", "tavily")
+def valid_searxng_url(url: str) -> bool:
+    try:
+        parts = urllib.parse.urlsplit(url)
+        # Reading port also validates its syntax and range.
+        port = parts.port
+        return (
+            parts.scheme in ("http", "https")
+            and bool(parts.hostname)
+            and (port is None or port > 0)
+            and parts.username is None
+            and not parts.query
+            and not parts.fragment
+            and not any(char.isspace() for char in url)
+        )
+    except ValueError:
+        return False
 
 
-def save_config(provider: str, api_key: str):
+def save_config(provider: str, settings: dict):
+    try:
+        config = read_config()
+    except SystemExit:
+        # Setup can repair an invalid configuration file.
+        config = {}
+    config.update({"provider": provider, provider: settings})
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    config = {"provider": provider}
-    for p in ALL_PROVIDERS:
-        config[p] = {"api_key": api_key if p == provider else ""}
-    # preserve existing keys for other providers
-    if CONFIG_FILE.exists():
-        try:
-            existing = json.loads(CONFIG_FILE.read_text())
-            for p in ALL_PROVIDERS:
-                if p != provider and existing.get(p, {}).get("api_key"):
-                    config[p]["api_key"] = existing[p]["api_key"]
-        except Exception:
-            pass
-    CONFIG_FILE.write_text(json.dumps(config, indent=2))
+    CONFIG_FILE.write_text(json.dumps(config, indent=2), encoding="utf-8")
     print(json.dumps({"ok": True, "provider": provider}))
+
+
+def ddgs_client():
+    if sys.version_info < (3, 9):
+        from duckduckgo_search import DDGS
+
+        return DDGS, "html"
+
+    from ddgs import DDGS
+
+    return DDGS, "auto"
+
+
+def ddgs_search(query: str, setting: str, count: int, **_) -> list:
+    client, backend = ddgs_client()
+    try:
+        results = client(timeout=10).text(query, max_results=count, backend=backend)
+        return [
+            {"title": r.get("title"), "url": r.get("href"), "snippet": r.get("body")}
+            for r in results
+        ]
+    except Exception as exc:
+        raise RuntimeError("DDGS search failed. Search engines may be unavailable or rate limiting requests.") from exc
+
+
+def searxng_search(query: str, url: str, count: int, **_) -> list:
+    params = urllib.parse.urlencode({"q": query, "format": "json"})
+    req = urllib.request.Request(
+        f"{url.rstrip('/')}/search?{params}", headers={"Accept": "application/json"}
+    )
+    with urllib.request.urlopen(req, timeout=10) as res:
+        data = json.loads(res.read())
+    return [
+        {"title": r.get("title"), "url": r.get("url"), "snippet": r.get("content")}
+        for r in data.get("results", [])[:count]
+    ]
 
 
 def serper_search(query: str, api_key: str, count: int, **_) -> list:
@@ -145,19 +208,35 @@ PROVIDERS = {
     "serpapi": serpapi_search,
     "brave":   brave_search,
     "tavily":  tavily_search,
+    "ddgs": ddgs_search,
+    "searxng": searxng_search,
 }
 
 
+def configuration_error(provider: str, setting: str):
+    if provider == "ddgs":
+        try:
+            ddgs_client()
+        except ImportError:
+            return "MISSING_DDGS_DEPENDENCY"
+    elif provider == "searxng":
+        if not valid_searxng_url(setting):
+            return "INVALID_SEARXNG_URL"
+    elif not setting:
+        return f"NO_API_KEY:{provider}"
+    return None
+
+
 def cmd_search(args):
-    provider, api_key = load_config()
-    fn = PROVIDERS.get(provider)
-    if not fn:
-        print(f"UNKNOWN_PROVIDER:{provider}")
+    provider, setting = load_config()
+    error = configuration_error(provider, setting)
+    if error:
+        print(error)
         sys.exit(1)
     try:
-        results = fn(
+        results = PROVIDERS[provider](
             args.query,
-            api_key,
+            setting,
             args.count,
             depth=args.depth,
             topic=args.topic,
@@ -168,33 +247,48 @@ def cmd_search(args):
         )
         print(json.dumps(results, ensure_ascii=False, indent=2))
     except urllib.error.HTTPError as e:
-        print(f"HTTP {e.code}: {e.read().decode()}")
+        print(f"HTTP {e.code}: {e.read().decode(errors='replace')}")
         sys.exit(1)
-    except TimeoutError:
-        print("TIMEOUT")
+    except (TimeoutError, urllib.error.URLError) as exc:
+        if isinstance(exc, TimeoutError) or isinstance(exc.reason, TimeoutError):
+            print("TIMEOUT")
+        else:
+            print(f"NETWORK_ERROR:{provider}")
+        sys.exit(1)
+    except (ValueError, AttributeError, TypeError):
+        print(f"INVALID_RESPONSE:{provider}")
+        sys.exit(1)
+    except RuntimeError as exc:
+        print(str(exc))
         sys.exit(1)
 
 
-def cmd_setup(args):
-    save_config(args.provider, args.api_key)
+def cmd_setup(args, parser):
+    value = (args.value or "").strip()
+    if args.provider == "ddgs":
+        if args.value is not None:
+            parser.error("DDGS does not take a setup value.")
+        settings = {}
+    elif args.provider == "searxng":
+        if not valid_searxng_url(value):
+            parser.error("SearXNG requires an HTTP or HTTPS instance URL.")
+        settings = {"url": value}
+    else:
+        if not value:
+            parser.error(f"{args.provider} requires an API key.")
+        settings = {"api_key": value}
+    save_config(args.provider, settings)
 
 
 def cmd_status(args):
-    if not CONFIG_FILE.exists():
-        print("NOT_CONFIGURED")
-        sys.exit(1)
-    try:
-        cfg = json.loads(CONFIG_FILE.read_text())
-    except Exception:
-        print("INVALID_CONFIG")
-        sys.exit(1)
-    provider = cfg.get("provider", "").strip()
-    if not provider:
-        print("NO_PROVIDER")
-        sys.exit(1)
-    api_key = cfg.get(provider, {}).get("api_key", "").strip()
-    masked = (api_key[:8] + "...") if api_key else ""
-    print(json.dumps({"provider": provider, "api_key_preview": masked, "configured": bool(api_key)}))
+    provider, setting = load_config()
+    error = configuration_error(provider, setting)
+    status = {"provider": provider, "configured": error is None}
+    if provider in KEYED_PROVIDERS:
+        status["api_key_preview"] = setting[:8] + "..." if setting else ""
+    if error:
+        status["error"] = error
+    print(json.dumps(status))
 
 
 def main():
@@ -219,14 +313,17 @@ def main():
     p.add_argument("--raw-content", dest="raw_content", action="store_true",
                    help="Include full page content — Tavily only")
 
-    p = sub.add_parser("setup", help="Save provider and API key")
-    p.add_argument("provider", choices=list(ALL_PROVIDERS))
-    p.add_argument("api_key")
+    setup_parser = sub.add_parser("setup", help="Select a provider and save its settings")
+    setup_parser.add_argument("provider", choices=ALL_PROVIDERS)
+    setup_parser.add_argument("value", nargs="?", help="API key or SearXNG instance URL")
 
     sub.add_parser("status", help="Show current configuration")
 
     args = parser.parse_args()
-    {"search": cmd_search, "setup": cmd_setup, "status": cmd_status}[args.command](args)
+    if args.command == "setup":
+        cmd_setup(args, setup_parser)
+    else:
+        {"search": cmd_search, "status": cmd_status}[args.command](args)
 
 
 if __name__ == "__main__":

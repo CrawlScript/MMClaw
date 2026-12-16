@@ -10,9 +10,9 @@ Use this skill when the user explicitly asks to search the web or needs real-tim
 
 Do NOT trigger this skill proactively. Only search when the user clearly requests it or the question cannot be answered from existing knowledge.
 
-**Note**: "provider" here refers to the **search provider** (Tavily, Serper, SerpApi, Brave), not the LLM provider configured elsewhere in your setup. These are independent settings.
+DDGS is the default when there is no search configuration. It requires no API key and selects a search engine automatically on Python 3.9 and later. Python 3.8 uses the legacy DuckDuckGo client. SearXNG requires an instance URL with JSON output enabled.
 
-**IMPORTANT — provider lock-in**: Only use the search provider set in the config. Do NOT fall back to another provider silently. If the configured provider fails or has no key, inform the user and stop.
+Use the active provider. If it fails, report the error and stop. Switch providers only at the user's request.
 
 ## CLI Tool
 
@@ -27,11 +27,10 @@ Run `status` first. Handle output codes:
 
 | Output | Action |
 |--------|--------|
-| `NOT_CONFIGURED` | No config file — show provider list below, ask user to choose, then run setup |
-| `INVALID_CONFIG` | Config file is corrupt — ask user to re-run setup |
-| `NO_PROVIDER` | Config exists but no provider set — ask user to choose a provider |
-| `NO_API_KEY:<provider>` | Provider set but key missing — ask user for their API key |
-| JSON with `"configured": true` | Ready — proceed with search |
+| JSON with `"configured": true` | Ready to search |
+| JSON with `"configured": false` | Follow the guidance for its `error` field below |
+| `INVALID_CONFIG` or `NO_PROVIDER` | Ask the user to select a provider and run setup |
+| `UNKNOWN_PROVIDER:<provider>` | Ask the user to select a supported provider |
 
 ```
 python $MMCLAW_WORKSPACE/skills/web-search/web_search.py status
@@ -71,60 +70,29 @@ Returns a JSON array of `{title, url, snippet}` objects (Tavily also includes `s
 
 **IMPORTANT — always report results verbatim**: Present Title, URL, and key points from the results directly in your reply. If a result contains a specific version number, date, or fact, quote it exactly — do NOT paraphrase with vague terms like "recent" or "the latest version". Do NOT tell the user to check the output themselves.
 
-### Setup (save provider + API key)
-```
-python $MMCLAW_WORKSPACE/skills/web-search/web_search.py setup <provider> <api_key>
-```
-`provider` must be one of: `tavily`, `serper`, `serpapi`, `brave`.
+### Setup
 
----
-
-## Provider Setup Flow
-
-If not configured, show this list and ask the user to choose. Translate descriptions into the language the user has been writing in.
-
-**⭐ 1. Tavily** (recommended) — https://tavily.com
-- Free: 1,000 queries/month, no credit card required
-- Pro: LLM-optimized results with relevance scores, depth control, topic/time filters, raw page content
-
-**2. Serper** — https://serper.dev
-- Free: 2,500 queries lifetime (one-time, does not reset), no credit card required
-- Pro: Fast, Google results, easiest to get started
-- Con: Fewer advanced filtering options
-
-**3. SerpApi** — https://serpapi.com
-- Free: 250 queries/month, no credit card required
-- Pro: Supports Google, Bing, DuckDuckGo and more
-- Con: Free tier is very limited (250/month)
-
-**4. Brave** — https://brave.com/search/api/
-- Free: None, paid only
-- Pro: Independent search index, not reliant on Google
-- Con: Requires credit card, no free tier
-
-Once the user chooses a provider and shares their API key, run:
-```
-python $MMCLAW_WORKSPACE/skills/web-search/web_search.py setup <provider> <api_key>
+```sh
+python "$MMCLAW_WORKSPACE/skills/web-search/web_search.py" setup ddgs
+python "$MMCLAW_WORKSPACE/skills/web-search/web_search.py" setup searxng http://localhost:8080
+python "$MMCLAW_WORKSPACE/skills/web-search/web_search.py" setup <provider> <api_key>
 ```
 
----
+| Provider | Setup |
+|---|---|
+| `ddgs` | Optional. This is the default without a config file. |
+| `searxng` | Enter your instance's base URL. Enable `json` in `search.formats` on the instance. |
+| `tavily`, `serper`, `serpapi`, `brave` | Enter the provider's API key. |
+
+Setup stores the selected provider and preserves settings for other providers.
 
 ## Error Handling
 
 | Error | Action |
-|-------|--------|
-| `NOT_CONFIGURED` | Show provider list, ask user to choose, then run setup |
-| `NO_PROVIDER` | Ask user to set a provider — do NOT default to any |
-| `HTTP 401` | API key is invalid — ask the user to re-enter it and re-run setup |
-| `HTTP 429` | Monthly quota exhausted — inform the user, suggest upgrading or switching provider |
-| `TIMEOUT` | Inform the user, answer from existing knowledge, note it may not be current |
-
-On any error, do NOT retry automatically and do NOT switch providers silently.
-
----
-
-## Notes
-
-- To switch providers, re-run `setup` with the new provider and key
-- Multiple API keys can coexist in the config — only the active provider is used
-- Tavily and SerpApi free tiers reset monthly; Serper's free quota is a one-time lifetime allocation (does not reset)
+|---|---|
+| `MISSING_DDGS_DEPENDENCY` | Install or reinstall MMClaw in the Python environment used to run the CLI. |
+| `INVALID_SEARXNG_URL` | Run setup with a valid HTTP or HTTPS instance URL. |
+| `NO_API_KEY:<provider>` or HTTP 401 on a keyed provider | Ask the user to configure a valid API key. |
+| HTTP 403 on SearXNG | Check that the instance allows JSON output and that the agent can access it. |
+| HTTP 429 | Report that the provider is rate limiting requests. |
+| Timeout, network error, or invalid response | Report that the active provider could not complete the search. |

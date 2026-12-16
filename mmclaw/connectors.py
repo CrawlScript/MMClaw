@@ -29,7 +29,8 @@ class TerminalConnector(object):
                 text = input("👤 You: ").strip()
                 if text.lower() in ["exit", "quit"]: break
                 if text:
-                    self._input_ready.clear()
+                    if text != "/context":
+                        self._input_ready.clear()
                     callback(text)
             except KeyboardInterrupt: break
 
@@ -372,8 +373,9 @@ class TelegramConnector(object):
 
         try:
             self.bot.set_my_commands([
-                telebot.types.BotCommand("/new",  "Start a new session"),
-                telebot.types.BotCommand("/stop", "Cancel the current job"),
+                telebot.types.BotCommand("new", "Start a new session"),
+                telebot.types.BotCommand("stop", "Cancel the current job"),
+                telebot.types.BotCommand("context", "Show session context and token estimates"),
             ])
         except Exception as e:
             print(f"[!] Telegram: failed to register commands: {e}")
