@@ -182,7 +182,7 @@ class VertexAIProvider(BaseProvider):
             url = f"{self.base_url}/models/{self.model}:generateContent?key={key_param}"
 
         if self.debug:
-            print(f"\n[LLM Request (vertex_ai)] url={url}\n{json.dumps(body, indent=2)}\n")
+            print(f"\n[LLM Request (vertex_ai)] url={url.split('?', 1)[0]}\n{json.dumps(body, indent=2)}\n")
 
         req = urllib.request.Request(
             url,
@@ -223,7 +223,19 @@ class VertexAIProvider(BaseProvider):
             print(f"[!] Engine Error: {e}")
             if error_body:
                 print(f"    Response Body: {error_body}")
-            return {"role": "assistant", "content": f"Engine Error: {e}"}
+            message = f"Engine Error: {e}"
+            if (e.code == 404 and self.model == "gemini-helium"
+                    and self.base_url == "https://aiplatform.googleapis.com/v1/publishers/google"):
+                message += (
+                    "\nGemini Helium may be unavailable in the region assigned to your Vertex AI express key. "
+                    "Use mmclaw config to choose a model available to your project, such as Gemini 4 Hydrogen."
+                )
+            elif e.code == 403 and "eligible paid billing account" in error_body:
+                message += (
+                    "\nGoogle requires an eligible paid billing account in a supported region for this model. "
+                    "Choose a model available to your Vertex AI project or check the project's billing eligibility."
+                )
+            return {"role": "assistant", "content": message}
 
     def tool_result_messages(self, tool_calls, results):
         messages = []

@@ -30,19 +30,6 @@ MMClaw strips away the complexity, offering a crystal-clear, readable architectu
 
 ---
 
-## 🆕 What's New
-
-**Latest OpenAI Codex models supported.**
-Use `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, or `gpt-6-luna` through Codex OAuth, with `gpt-6.1-sol` now selected by default for new configurations.
-
-**WeChat (微信) connector — Pure Python, zero extra dependencies.**
-Bind your agent to WeChat in one second: run `mmclaw config`, select WeChat mode, and scan the QR code. That's it. No Node.js, no webhooks, no app registration. Your agent is live on WeChat instantly.
-
-<p align="center">
-<img src="https://raw.githubusercontent.com/CrawlScript/MMClaw/main/figs/MMClaw-WeChat.jpg" width="400"/>
-</p>
-
-
 ## Use Cases
 
 Control your AI agent from anywhere, through the apps you already use.
@@ -65,7 +52,8 @@ Control your AI agent from anywhere, through the apps you already use.
 * Highly Customizable Kernel: Designed as a core engine, not a rigid app. Easily plug in your own logic, state management, and custom tools.
 * Universal Cross-Platform: Runs seamlessly on Windows, macOS, Linux, and minimalist environments like Raspberry Pi.
 * Persistent Memory: Tell your agent to remember facts, preferences, or context — recalled automatically across all future sessions.
-* Web Search Capable: Built-in support for searching the web to fetch real-time information and latest data.
+* Session & Long-Context Management: Automatic context management for long-running conversations.
+* Web Search Capable: Built-in keyless search with DDGS and optional SearXNG, Tavily, Serper, SerpApi, and Brave providers.
 * Browser Automation: Optional Playwright integration for real browser control — navigate, click, fill forms, scrape, and maintain persistent login sessions. Enable via `mmclaw config`.
 * Multi-Channel Interaction: Built-in support for interacting with your agent via Telegram, WhatsApp, WeChat (微信), Feishu (飞书), QQ Bot (QQ机器人), and more—all handled through pure Python integrations.
 * **SkillKG (Skill Knowledge Graph)**: A built-in knowledge graph for skills, enabling the agent to reason about skill dependencies and enforce safety checks automatically before activating a skill.
@@ -101,6 +89,10 @@ MMClaw allows you to interact with your agent through multiple channels:
 - **QQ Bot (QQ机器人) Mode**: Native support for QQ's official bot platform. Register at [q.qq.com](https://q.qq.com), create a bot app, and chat with your agent via QQ direct messages — no public IP required.
 - **WhatsApp Mode**: Requires **Node.js** (v22.17.0 recommended) to run the lightweight bridge. The agent will show a QR code in your terminal for linking.
 
+<p align="center">
+<img src="https://raw.githubusercontent.com/CrawlScript/MMClaw/main/figs/MMClaw-WeChat.jpg" width="400"/>
+</p>
+
 ```bash
 # To change your mode or LLM settings
 mmclaw config
@@ -111,12 +103,12 @@ mmclaw config
 MMClaw supports a wide range of LLM providers:
 
 - **OpenAI**: All GPT models via official API.
-- **OpenAI Codex**: Premium support via **OAuth device code authentication** (no manual API key management needed).
-- **Google Gemini**: All Gemini models via official API.
-- **Google Vertex AI**: Gemini models via Vertex AI API key — no OAuth or project setup required.
-- **Google Gemini CLI**: Premium support via **OAuth authentication** — reuses your existing Gemini CLI login, no API key needed.
+- **OpenAI Codex**: OAuth device code authentication with `gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.2-sol` (default), `gpt-6.1-terra`, and other supported models.
+- **Google Gemini**: Official API support for `gemini-helium` (default), `gemini-4-hydrogen`, `gemini-4-neon`, and `gemini-4-carbon`.
+- **Google Vertex AI**: Gemini models via a Vertex AI API key. Express mode defaults to Gemini 4 Hydrogen.
+- **Google Gemini CLI**: Reuses your existing Gemini CLI OAuth login and discovers models available to your account.
 - **DeepSeek**: All DeepSeek models via official API.
-- **Kimi (Moonshot AI)**: All Kimi models via official API.
+- **Kimi (Moonshot AI)**: China and Global API support for `kimi-k3.1-pro` (default) and `kimi-k3`, with `kimi-k3.1-pro-highspeed` on the Global endpoint.
 - **MiniMax**: All MiniMax models via official API. Supports both Global (`api.minimax.io`) and China (`api.minimaxi.com`) endpoints.
 - **OpenAI-Compatible**: Customizable Base URL for local or third-party engines (Ollama, LocalAI, etc.).
 - **Others**: OpenRouter and more.
@@ -129,6 +121,7 @@ MMClaw supports slash commands such as:
 
 - `/new` — Start a fresh session, clearing the current conversation history.
 - `/stop` — Immediately cancel the current job, terminating any running tool or shell command.
+- `/context` — Show current context usage.
 
 ---
 
@@ -161,49 +154,6 @@ mmclaw config -w ~/.mmclaw_work    # configure a specific workspace
 The workspace directory is created automatically on first run. We recommend naming it `~/.mmclaw_<label>` (e.g. `~/.mmclaw_work`, `~/.mmclaw_personal`). Each instance is a fully isolated process — Ctrl-C one without affecting the others.
 
 Common use cases: multiple Telegram bots (e.g. one for personal use, one for coding, one for paper writing), or mixing connectors across apps — each workspace fully isolated with its own config, skills, and memory.
-
----
-
-## Session compaction
-
-Before each persistent chat model call, MMClaw estimates the size of the full request,
-including tool definitions. It summarizes earlier turns when the conversation crosses
-48,000 estimated tokens by default, half of the 96,000-token request budget. It then
-checks the rebuilt request and sends it as assembled if it fits. If needed, it tries
-up to three summary passes and can shorten large tool results in the outgoing request.
-If the request still exceeds the budget, the chat reports the error.
-
-Each new user, assistant, or tool message is capped at 16,000 estimated text tokens
-before being added to history. Longer text keeps its beginning and end with an
-omission marker. Users receive a notice when their input is shortened. The omitted
-text is not written to the session log. Images and tool-call metadata stay intact.
-
-The session log retains its recorded messages. Completed summaries are saved alongside the log
-and loaded on restart. Send `/context` to see estimated request size, how much history
-has been summarized, and the current compaction threshold.
-
-To try this in Telegram, stop your running MMClaw instance and start the same workspace
-with a lower trigger:
-
-```sh
-MMCLAW_SESSION_COMPACTION_TOKENS=800 python -m mmclaw.main run
-```
-
-Use `-w` if your Telegram configuration lives in a custom workspace. Send a message that
-produces a few paragraphs, then send a follow-up. Compaction becomes eligible once
-there is an earlier turn to summarize. The test setting lowers the compaction trigger.
-The model's context limit and the regular prompt budget use their normal values.
-
-| Environment variable | Workspace `mmclaw.json` key | Default |
-|---|---|---|
-| `MMCLAW_SESSION_CONTEXT_TOKENS` | `session_context_tokens` | `96000` |
-| `MMCLAW_SESSION_COMPACTION_RATIO` | `session_compaction_ratio` | `0.5` |
-| `MMCLAW_SESSION_COMPACTION_TOKENS` | `session_compaction_tokens` | Derived from the ratio |
-
-Environment variables override the corresponding workspace settings. An absolute
-compaction threshold overrides the ratio and is capped at the request budget. Set
-the absolute threshold to `0` to disable compaction. Stateless prompts, Cron, and
-Heartbeat continue to use their own task histories.
 
 ---
 

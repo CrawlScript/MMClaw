@@ -30,18 +30,6 @@ MMClaw 剥离了复杂性，提供了一个清晰透明、易读的架构，既�
 
 ---
 
-## 🆕 最新功能
-
-**支持最新的 OpenAI Codex 模型。**
-通过 Codex OAuth 即可使用 `gpt-6.1-sol`、`gpt-6-astra`、`gpt-6-sol` 或 `gpt-6-luna`；新配置现已默认选用 `gpt-6.1-sol`。
-
-**微信 (WeChat) 连接器 — 纯 Python 实现，零额外依赖。**
-一秒完成绑定：运行 `mmclaw config`，选择微信模式，扫码即可。无需 Node.js，无需 Webhook，无需注册应用，即刻上线。
-
-<p align="center">
-<img src="https://raw.githubusercontent.com/CrawlScript/MMClaw/main/figs/MMClaw-WeChat.jpg" width="400"/>
-</p>
-
 ## 使用场景
 
 随时随地，通过你最常用的 App 掌控你的 AI Agent。
@@ -49,7 +37,7 @@ MMClaw 剥离了复杂性，提供了一个清晰透明、易读的架构，既�
 - **聊天与自动化** — 通过 Telegram、WhatsApp、微信 (WeChat)、飞书 (Feishu) 或 QQ 机器人 (QQ Bot) 发送消息，让 Agent 回答问题、执行命令、管理文件，或完成复杂的多步骤任务。
 - **AI CLI 辅助编程** — 借助 Codex、Gemini CLI、Claude Code 等工具驱动编程会话，只需发条消息，Agent 便在你的机器上处理一切。
 - **上传并处理文件** — 直接在聊天中发送图片、PDF、文档等各类文件，Agent 会自动读取、分析并对其进行处理。
-- **联网搜索** — 让你的 Agent 搜索实时信息、新闻或特定的网页数据。
+- **联网搜索** — 让 Agent 搜索实时信息和新闻。默认 DDGS 无需 API Key，也可配置 SearXNG 实例或其他搜索服务。
 - **浏览器自动化** — 控制真实浏览器：导航页面、点击、填写表单、抓取内容，并自动化多步骤网页工作流——支持跨重启的持久登录会话。
 - **自定义技能** — 为 Agent 扩展专属技能，教会它新的指令、工作流和领域知识，让它完全按你的需求运作。
 - **SkillKG（技能知识图谱）** — 内置的技能知识图谱，让 Agent 在激活技能前自动推理技能依赖关系并执行安全检查。
@@ -65,7 +53,8 @@ MMClaw 剥离了复杂性，提供了一个清晰透明、易读的架构，既�
 * **高度可定制的内核**: 设计为一个核心引擎，而非一个僵化的应用。可以轻松插入您自己的逻辑、状态管理和自定义工具。
 * **通用的跨平台支持**: 在 Windows、macOS、Linux 以及像树莓派这样的极简环境中无缝运行。
 * **持久记忆**: 告诉 Agent 记住事实、偏好或上下文——在所有未来会话中自动调用。
-* **支持联网搜索**: 内置实时联网搜索功能，获取最新资讯。
+* **会话与长上下文管理**: 自动管理长会话上下文。
+* **支持联网搜索**: 内置免 API Key 的 DDGS 搜索，并支持 SearXNG、Tavily、Serper、SerpApi 和 Brave。
 * **浏览器自动化**: 可选的 Playwright 集成，支持真实浏览器控制——导航、点击、填写表单、内容抓取，并维持持久登录会话。通过 `mmclaw config` 启用。
 * **多渠道交互**: 内置对 Telegram、WhatsApp、微信 (WeChat)、飞书 (Feishu)、QQ 机器人 (QQ Bot) 等渠道的支持——全部通过纯 Python 集成处理。
 * **SkillKG（技能知识图谱）**: 内置的技能知识图谱，让 Agent 在激活技能前自动推理技能依赖关系并执行安全检查。
@@ -100,6 +89,10 @@ MMClaw 允许您通过多个渠道与您的 Agent 交互：
 - **QQ 机器人 (QQ Bot) 模式**: 原生对接 QQ 官方机器人平台。在 [q.qq.com](https://q.qq.com) 注册并创建机器人应用后，即可通过 QQ 私聊与 Agent 交互，无需公网 IP。
 - **WhatsApp 模式**: 需要 **Node.js** (推荐 v22.17.0) 来运行轻量级桥接程序。Agent 将在终端显示二维码以便扫码绑定。
 
+<p align="center">
+<img src="https://raw.githubusercontent.com/CrawlScript/MMClaw/main/figs/MMClaw-WeChat.jpg" width="400"/>
+</p>
+
 ```bash
 # 修改模式或 LLM 设置
 mmclaw config
@@ -110,12 +103,12 @@ mmclaw config
 MMClaw 支持多种主流 LLM 引擎：
 
 - **OpenAI**: 通过官方 API 支持全系列 GPT 模型。
-- **OpenAI Codex**: 深度集成，通过 **OAuth 设备码认证** 登录（无需手动管理 API Key）。
-- **Google Gemini**: 通过官方 API 支持全系列 Gemini 模型。
-- **Google Vertex AI**: 通过 Vertex AI API Key 接入 Gemini 模型，无需 OAuth 或项目配置。
-- **Google Gemini CLI**: 深度集成，通过 **OAuth 认证** 登录——复用已有的 Gemini CLI 登录状态，无需 API Key。
+- **OpenAI Codex**: 通过 OAuth 设备码认证登录，支持 `gpt-6.3-astra`、`gpt-6.2-astra`、`gpt-6.2-sol`（默认）、`gpt-6.1-terra` 等模型。
+- **Google Gemini**: 通过官方 API 支持 `gemini-helium`（默认）、`gemini-4-hydrogen`、`gemini-4-neon` 和 `gemini-4-carbon`。
+- **Google Vertex AI**: 通过 Vertex AI API Key 接入 Gemini 模型，Express Mode 默认使用 Gemini 4 Hydrogen。
+- **Google Gemini CLI**: 复用已有的 Gemini CLI OAuth 登录状态，并动态发现账号可用的模型。
 - **DeepSeek**: 通过官方 API 支持全系列 DeepSeek 模型。
-- **Kimi (Moonshot AI)**: 通过官方 API 支持全系列 Kimi 模型。
+- **Kimi (Moonshot AI)**: 通过国内站和国际站的官方 API 支持 `kimi-k3.1-pro`（默认）和 `kimi-k3`，国际站还支持 `kimi-k3.1-pro-highspeed`。
 - **MiniMax**: 通过官方 API 支持全系列 MiniMax 模型。同时提供国际站（`api.minimax.io`）与国内站（`api.minimaxi.com`）两个接入点。
 - **OpenAI-Compatible**: 支持自定义 Base URL，可连接本地或第三方引擎（如 Ollama, LocalAI 等）。
 - **其他**: 支持 OpenRouter 等聚合平台。
@@ -128,6 +121,7 @@ MMClaw 支持以下斜杠命令，例如：
 
 - `/new` — 开启新会话，清除当前对话历史。
 - `/stop` — 立即取消当前任务，终止正在执行的工具或 Shell 命令。
+- `/context` — 查看当前上下文用量。
 
 ---
 

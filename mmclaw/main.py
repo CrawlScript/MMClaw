@@ -6,7 +6,7 @@ import urllib.parse
 import json
 import base64
 import time
-from .config import ConfigManager
+from .config import ConfigManager, GEMINI_MODELS
 from .kernel import MMClaw
 from .connectors import TelegramConnector, TerminalConnector, WhatsAppConnector, FeishuConnector, QQBotConnector, WeChatConnector, StatelessArgConnector
 
@@ -124,14 +124,14 @@ def run_setup(existing_config=None):
 
         BUILTIN_PROVIDERS = [
             {"id": "openai", "name": "OpenAI", "url": "https://api.openai.com/v1", "models": ["gpt-5.4", "gpt-5.4-mini"]},
-            {"id": "codex", "name": "OpenAI Codex (OAuth)", "url": "https://api.openai.com/v1", "models": ["gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.3-codex", "gpt-5.3-codex-spark", "gpt-5.2-codex", "gpt-5.2", "gpt-5.1-codex-max", "gpt-5.1", "gpt-5.1-codex", "gpt-5-codex", "gpt-5-codex-mini", "gpt-5"]},
-            {"id": "google", "name": "Google Gemini", "url": "https://generativelanguage.googleapis.com/v1beta/openai", "models": ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"]},
-            {"id": "vertex_ai", "name": "Google Vertex AI", "url": "https://aiplatform.googleapis.com/v1/publishers/google", "models": ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]},
+            {"id": "codex", "name": "OpenAI Codex (OAuth)", "url": "https://api.openai.com/v1", "models": ["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-luna"]},
+            {"id": "google", "name": "Google Gemini", "url": "https://generativelanguage.googleapis.com/v1beta/openai", "models": [*GEMINI_MODELS, "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"]},
+            {"id": "vertex_ai", "name": "Google Vertex AI", "url": "https://aiplatform.googleapis.com/v1/publishers/google", "models": ["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]},
             {"id": "gemini-cli", "name": "Google Gemini CLI (OAuth)", "url": "https://cloudcode-pa.googleapis.com", "models": ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-pro"]},
             {"id": "deepseek", "name": "DeepSeek", "url": "https://api.deepseek.com", "models": ["deepseek-flash", "deepseek-v4-pro"]},
             {"id": "openrouter", "name": "OpenRouter", "url": "https://openrouter.ai/api/v1", "models": ["anthropic/claude-3.5-sonnet", "google/gemini-flash-1.5"]},
-            {"id": "kimi_ai", "name": "Kimi Global (Moonshot AI)", "url": "https://api.moonshot.ai/v1", "models": ["kimi-k2.5"]},
-            {"id": "kimi_cn", "name": "Kimi China (Moonshot AI)", "url": "https://api.moonshot.cn/v1", "models": ["kimi-k2.5"]},
+            {"id": "kimi_ai", "name": "Kimi Global (Moonshot AI)", "url": "https://api.moonshot.ai/v1", "models": ["kimi-k3.1-pro", "kimi-k3.1-pro-highspeed", "kimi-k3"]},
+            {"id": "kimi_cn", "name": "Kimi China (Moonshot AI)", "url": "https://api.moonshot.cn/v1", "models": ["kimi-k3.1-pro", "kimi-k3"]},
             {"id": "minimax_io", "name": "MiniMax Global", "url": "https://api.minimax.io/v1", "models": ["MiniMax-M2.7", "MiniMax-M2.7-highspeed", "MiniMax-M2.5", "MiniMax-M2.5-highspeed", "MiniMax-M2.1", "MiniMax-M2.1-highspeed", "MiniMax-M2"]},
             {"id": "minimax_cn", "name": "MiniMax China", "url": "https://api.minimaxi.com/v1", "models": ["MiniMax-M2.7", "MiniMax-M2.7-highspeed", "MiniMax-M2.5", "MiniMax-M2.5-highspeed", "MiniMax-M2.1", "MiniMax-M2.1-highspeed", "MiniMax-M2"]},
         ]
@@ -414,7 +414,7 @@ def run_setup(existing_config=None):
                             # DeepSeek's live catalog is authoritative; its retired
                             # aliases must not be merged back in from fallback data.
                             models = list(set(fetched if engine_id == "deepseek" else fetched + models))
-                            FEATURED = ["gpt-5.4", "gpt-5.4-mini", "deepseek-flash", "deepseek-v4-pro", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "kimi-k2.5"]
+                            FEATURED = ["gpt-5.4", "gpt-5.4-mini", "deepseek-flash", "deepseek-v4-pro", *GEMINI_MODELS, "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed", "kimi-k3"]
                             def sort_key(name):
                                 try: return (FEATURED.index(name), name)
                                 except ValueError: return (len(FEATURED), name)
@@ -426,25 +426,38 @@ def run_setup(existing_config=None):
             if models and engine_id == "gemini-cli":
                 tier_buckets = {}
                 for m in models:
-                    if m.startswith("gemini-3"):
+                    if m in GEMINI_MODELS:
+                        # New models must come from the account's live quota list.
+                        tier_buckets[m] = [m]
+                    elif m.startswith("gemini-3"):
                         tier_buckets.setdefault("gemini-3.x", []).append(m)
                     elif m.startswith("gemini-2.5"):
                         tier_buckets.setdefault("gemini-2.5", []).append(m)
                     elif m.startswith("gemini-2.0"):
                         tier_buckets.setdefault("gemini-2.0", []).append(m)
-                tier_order = [t for t in ["gemini-3.x", "gemini-2.5", "gemini-2.0"] if t in tier_buckets]
+                tier_order = [t for t in [*GEMINI_MODELS, "gemini-3.x", "gemini-2.5", "gemini-2.0"] if t in tier_buckets]
                 fallback_models = sorted(tier_buckets.get("gemini-2.5", []), reverse=True)
                 engine_config["fallback_models"] = fallback_models
                 print(f"\nSelect {provider['name']} Model Tier:")
                 for i, tier in enumerate(tier_order, 1):
                     members = ", ".join(sorted(tier_buckets[tier], reverse=True))
                     print(f"{i}. {tier}  ({members})")
+                print(f"{len(tier_order) + 1}. Enter Manually")
                 current_model = engine_config.get("model", "")
-                t_choice = input(f"Choice (1-{len(tier_order)}) [Current: {current_model}]: ").strip()
+                t_choice = input(f"Choice (1-{len(tier_order) + 1}) [Current: {current_model}]: ").strip()
                 if t_choice.isdigit() and 1 <= int(t_choice) <= len(tier_order):
                     chosen_list = sorted(tier_buckets[tier_order[int(t_choice)-1]], reverse=True)
                     engine_config["model"] = chosen_list[0]
                     engine_config["model_list"] = chosen_list
+                elif t_choice == str(len(tier_order) + 1):
+                    model = input("Enter Model Name manually: ").strip()
+                    if model:
+                        engine_config["model"] = model
+                        engine_config["model_list"] = [model]
+                    elif not current_model:
+                        chosen_list = sorted(tier_buckets[tier_order[0]], reverse=True)
+                        engine_config["model"] = chosen_list[0]
+                        engine_config["model_list"] = chosen_list
                 elif not t_choice and engine_config.get("model"):
                     pass  # keep existing
                 else:

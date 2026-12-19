@@ -9,6 +9,9 @@ from .base import BaseProvider
 class OpenAICompatibleProvider(BaseProvider):
     supports_native_tools = True
 
+    def _is_kimi_k3(self):
+        return self.engine_type in ("kimi", "kimi_ai", "kimi_cn") and self.model.startswith("kimi-k3")
+
     def _headers(self):
         return {
             "Authorization": f"Bearer {self.api_key}",
@@ -56,6 +59,8 @@ class OpenAICompatibleProvider(BaseProvider):
                     tool_calls.append(provider_call)
                 if tool_calls:
                     out["tool_calls"] = tool_calls
+                if self._is_kimi_k3() and msg.get("reasoning_content") is not None:
+                    out["reasoning_content"] = msg["reasoning_content"]
                 provider_messages.append(out)
             elif role == "tool":
                 provider_messages.append({
@@ -70,6 +75,8 @@ class OpenAICompatibleProvider(BaseProvider):
     def _normalize_message(self, message):
         content = message.get("content") or ""
         normalized = {"role": "assistant", "content": content}
+        if self._is_kimi_k3() and message.get("reasoning_content") is not None:
+            normalized["reasoning_content"] = message["reasoning_content"]
         tool_calls = []
         for call in message.get("tool_calls") or []:
             function = call.get("function") or {}
@@ -111,6 +118,7 @@ class OpenAICompatibleProvider(BaseProvider):
             method="POST",
         )
         content = ""
+        reasoning_content = ""
         calls_by_index = {}
         with urllib.request.urlopen(req, timeout=60) as response:
             for line in response:
@@ -125,6 +133,8 @@ class OpenAICompatibleProvider(BaseProvider):
                     delta = data["choices"][0].get("delta") or {}
                     if delta.get("content"):
                         content += delta["content"]
+                    if self._is_kimi_k3() and delta.get("reasoning_content"):
+                        reasoning_content += delta["reasoning_content"]
                     for call_delta in delta.get("tool_calls") or []:
                         idx = call_delta.get("index", 0)
                         current = calls_by_index.setdefault(idx, {
@@ -145,6 +155,8 @@ class OpenAICompatibleProvider(BaseProvider):
                     continue
 
         message = {"role": "assistant", "content": content}
+        if reasoning_content:
+            message["reasoning_content"] = reasoning_content
         if calls_by_index:
             message["tool_calls"] = [calls_by_index[i] for i in sorted(calls_by_index)]
         return self._normalize_message(message)
@@ -188,12 +200,15 @@ class OpenAICompatibleProvider(BaseProvider):
             # provider-specific field, so use non-thinking mode for native tools.
             if self.engine_type == "deepseek":
                 payload["reasoning_effort"] = "none"
-            if self.engine_type in ("kimi", "kimi_ai", "kimi_cn"):
+            if self.engine_type in ("kimi", "kimi_ai", "kimi_cn") and not self._is_kimi_k3():
                 payload["reasoning_effort"] = "none"
         elif self.engine_type == "deepseek":
             reasoning_effort = self.config["engines"]["deepseek"].get("reasoning_effort")
             if reasoning_effort:
                 payload["reasoning_effort"] = reasoning_effort
+        if self._is_kimi_k3() and self.model.startswith("kimi-k3.1"):
+            # K3.1 requires a supported reasoning level even with function tools.
+            payload["reasoning_effort"] = "low"
         if self.engine_type in ("minimax_io", "minimax_cn"):
             payload["reasoning_split"] = True
 

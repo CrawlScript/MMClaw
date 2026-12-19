@@ -6,6 +6,14 @@ import platform
 from .tools import ShellTool
 from .memory import MAX_MEMORY_ENTRY_CHARS, MAX_MESSAGE_TEXT_TOKENS, MAX_TOTAL_MEMORY_CHARS
 
+GEMINI_MODELS = (
+    "gemini-helium",
+    "gemini-4-hydrogen",
+    "gemini-4-neon",
+    "gemini-4-carbon",
+)
+
+
 def _find_file_icase(directory: Path, name: str):
     """Return path to `name` inside `directory`, matching case-insensitively.
     Returns the exact-case path if it exists, otherwise the first case-insensitive match,
@@ -262,7 +270,7 @@ class ConfigManager(object):
                 "base_url": "https://api.openai.com/v1"
             },
             "codex": {
-                "model": "gpt-6.1-sol",
+                "model": "gpt-6.2-sol",
                 "api_key": None,
                 "base_url": "https://api.openai.com/v1"
             },
@@ -277,17 +285,17 @@ class ConfigManager(object):
                 "base_url": "https://openrouter.ai/api/v1"
             },
             "kimi": {
-                "model": "kimi-k2.5",
+                "model": "kimi-k3.1-pro",
                 "api_key": None,
                 "base_url": "https://api.moonshot.cn/v1"
             },
             "google": {
-                "model": "gemini-3.8-flash",
+                "model": GEMINI_MODELS[0],
                 "api_key": None,
                 "base_url": "https://generativelanguage.googleapis.com/v1beta/openai"
             },
             "vertex_ai": {
-                "model": "gemini-3.8-flash",
+                "model": "gemini-4-hydrogen",
                 "api_key": None,
                 "base_url": "https://aiplatform.googleapis.com/v1/publishers/google"
             }
@@ -385,16 +393,16 @@ class ConfigManager(object):
 
                 legacy_model = g_config.get("model")
                 if legacy_model in ("gemini-1.5-pro", "gemini-1.5-flash", "gemini-2.0-flash-exp"):
-                    print(f"[*] Migrating retired Google Gemini model '{legacy_model}' to 'gemini-3.8-flash'...")
-                    g_config["model"] = "gemini-3.8-flash"
+                    print(f"[*] Migrating retired Google Gemini model '{legacy_model}' to 'gemini-helium'...")
+                    g_config["model"] = GEMINI_MODELS[0]
                     needs_save = True
 
             # Migration: update the previous Vertex AI default model.
             if "engines" in config and "vertex_ai" in config["engines"]:
                 vertex_config = config["engines"]["vertex_ai"]
                 if vertex_config.get("model") == "gemini-2.5-flash":
-                    print("[*] Updating Vertex AI default model to 'gemini-3.8-flash'...")
-                    vertex_config["model"] = "gemini-3.8-flash"
+                    print("[*] Updating Vertex AI default model to 'gemini-4-hydrogen'...")
+                    vertex_config["model"] = "gemini-4-hydrogen"
                     needs_save = True
 
             # Migration: retired DeepSeek aliases -> current Flash model.
@@ -409,6 +417,14 @@ class ConfigManager(object):
                         "reasoning_effort",
                         "none" if legacy_model == "deepseek-chat" else "high",
                     )
+                    needs_save = True
+
+            # Migration: Kimi K2.5 has been retired.
+            for engine_id in ("kimi", "kimi_ai", "kimi_cn"):
+                kimi_config = config.get("engines", {}).get(engine_id, {})
+                if kimi_config.get("model") == "kimi-k2.5":
+                    print("[*] Migrating retired Kimi K2.5 model to 'kimi-k3.1-pro'...")
+                    kimi_config["model"] = "kimi-k3.1-pro"
                     needs_save = True
 
             # Migration: Connectors
